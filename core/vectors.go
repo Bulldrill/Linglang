@@ -4,13 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"sync/atomic"
 )
 
 var vectorIDCounter int64 = 0
 
 func nextID() int64 {
-	vectorIDCounter++
-	return vectorIDCounter
+	return atomic.AddInt64(&vectorIDCounter, 1)
 }
 
 type Vector struct {
