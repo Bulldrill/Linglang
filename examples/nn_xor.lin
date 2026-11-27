@@ -1,0 +1,36 @@
+# Inferencia con una red neuronal ya entrenada.
+#
+# Un MLP de 2 capas (2 → 2 ReLU → 1) resuelve XOR con pesos conocidos de
+# antemano (no se entrena nada aquí, solo se cargan y se corre el forward
+# pass): h = relu(W1 x + b1), y = W2 h.
+#   h1 = relu(x1 + x2)      ~ OR
+#   h2 = relu(x1 + x2 - 1)  ~ AND
+#   y  = h1 - 2*h2          = XOR(x1, x2)
+
+space Input:  x1: Real, x2: Real
+space Hidden: h1: Real, h2: Real
+space Output: y: Real
+
+let W1 = load_matrix("examples/weights/xor_w1.json")
+let b1 = load_vector("examples/weights/xor_b1.json", Hidden)
+let W2 = load_matrix("examples/weights/xor_w2.json")
+
+let x00 = Input[0, 0]
+let z00 = matmul(W1, x00, b1, Hidden)
+let a00 = relu(z00)
+let y00 = matmul(W2, a00, Output)
+
+let x10 = Input[1, 0]
+let z10 = matmul(W1, x10, b1, Hidden)
+let a10 = relu(z10)
+let y10 = matmul(W2, a10, Output)
+
+let x01 = Input[0, 1]
+let z01 = matmul(W1, x01, b1, Hidden)
+let a01 = relu(z01)
+let y01 = matmul(W2, a01, Output)
+
+let x11 = Input[1, 1]
+let z11 = matmul(W1, x11, b1, Hidden)
+let a11 = relu(z11)
+let y11 = matmul(W2, a11, Output)

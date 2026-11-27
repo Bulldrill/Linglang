@@ -22,6 +22,7 @@ type Runtime struct {
 	Vectors    map[string]*core.Vector
 	Scalars    map[string]float64 // scalar results: dot, norm, quantum properties…
 	Transforms map[string]*core.Transform
+	Matrices   map[string]*core.Matrix // neural-network weight matrices (load_matrix)
 	LastCond   *core.Conditional
 
 	// multi-line classical transform state
@@ -122,6 +123,7 @@ func NewRuntime() *Runtime {
 		Vectors:         map[string]*core.Vector{},
 		Scalars:         map[string]float64{},
 		Transforms:      map[string]*core.Transform{},
+		Matrices:        map[string]*core.Matrix{},
 		HilbertSpaces:   map[string]*core.HilbertSpace{},
 		QuantumStates:   map[string]*core.QuantumState{},
 		DensityMatrices: map[string]*core.DensityMatrix{},
@@ -622,6 +624,11 @@ func (rt *Runtime) parseFuncCall(varName, rhs string) {
 
 	// ── Quantum built-ins (delegated to quantum.go) ──────────────────────────
 	if rt.parseQuantumFuncCall(varName, fnName, args) {
+		return
+	}
+
+	// ── Neural-network inference built-ins (delegated to nn.go) ─────────────
+	if rt.parseNNFuncCall(varName, fnName, args) {
 		return
 	}
 
