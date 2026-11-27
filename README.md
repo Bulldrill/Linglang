@@ -30,6 +30,12 @@ Las 5 épicas del backlog original (49 issues) están **completas**:
 
 Detalle completo, incluyendo qué quedó deliberadamente fuera de alcance y por qué (ver `monografia.tex`, capítulo "Hoja de Ruta").
 
+Extensión posterior al backlog original (no contada en las 49 issues de arriba):
+
+| Módulo | Estado | Descripción |
+|--------|--------|-------------|
+| Quantum Machine Learning | ✅ | `rot_x`/`rot_y`/`rot_z` (rotaciones parametrizadas), `expect` (valor esperado), gradiente exacto vía *parameter-shift rule* — clasificador variacional de 1 qubit entrenado hasta convergencia |
+
 ---
 
 ## Inicio rápido
@@ -122,6 +128,25 @@ when purity(rho) >= 0.99:
     estado_puro(rho)
 ```
 
+### Quantum Machine Learning
+
+```linlang
+hilbert Qubit: dim 2
+
+let psi0 = ket(Qubit, 1, 0)
+let enc  = rot_y(Qubit, 0.3)      # codifica el dato clásico x
+let psi1 = apply(enc, psi0)
+let rot  = rot_y(Qubit, 0.6)      # parámetro entrenable theta
+let psi2 = apply(rot, psi1)
+let z    = expect(Z_Qubit, psi2) # <psi|Z|psi>
+
+# Gradiente exacto por parameter-shift (sin autodiff):
+#   d<Z>/dtheta = [<Z>(theta+pi/2) - <Z>(theta-pi/2)] / 2
+# válido porque X/Y/Z tienen autovalores ±1 — ver examples/vqc_gradient.lin
+```
+
+`rot_x`/`rot_y`/`rot_z` son puertas `Gate` ordinarias construidas con un ángulo en tiempo de ejecución, así que el resto de la maquinaria cuántica (`apply`, `kron`, backends) las recibe sin distinción. El bucle de entrenamiento multi-época se orquesta desde Go (`parser/vqc_test.go`), no desde un programa `.lin`: `for` en LinLang solo itera colecciones declaradas, sin una construcción de rango numérico — la misma división Go/`.lin` que usa `cmd/todo-server` entre sus handlers HTTP y `todo.lin`.
+
 ### Persistencia transparente
 
 ```linlang
@@ -159,7 +184,7 @@ Linglang/
 │   ├── conditionals.go     # Conditional con clausura GetValue
 │   ├── expressions.go      # Parser recursivo de expresiones aritméticas
 │   ├── hilbert.go          # HilbertSpace, QuantumState, DensityMatrix
-│   ├── gates.go            # Gate, KronGate, BuiltinH/X/Y/Z/CNOT/I/SWAP
+│   ├── gates.go            # Gate, KronGate, BuiltinH/X/Y/Z/CNOT/I/SWAP, RotX/Y/Z + Expectation (QML)
 │   ├── backend.go          # Interfaz QuantumBackend / CircuitRunner
 │   ├── ibm_backend.go      # SuperconductorBackend — cliente HTTP real (IBM)
 │   ├── ionq_backend.go     # TrappedIonBackend — cliente HTTP real (IonQ)

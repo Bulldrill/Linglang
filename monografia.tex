@@ -455,6 +455,28 @@ when qnorm(plus) >= 0.99:
     normalizado(plus)
 \end{lstlisting}
 
+\subsection{Circuitos Variacionales (Quantum Machine Learning)}
+\label{sec:qml-diseno}
+
+Un circuito cuántico variacional (\emph{VQC}) es, en los términos del formalismo de \linlangQ{}, un morfismo unitario cuya matriz depende de un parámetro clásico entrenable $\theta$ en lugar de ser fija. \linlang{} lo representa sin ampliar el modelo: una puerta de rotación parametrizada es un \texttt{Gate} ordinario construido en el momento de la llamada, de modo que \texttt{apply} y el resto de la maquinaria cuántica existente la reciben sin distinción.
+
+\begin{lstlisting}[caption={Rotaciones parametrizadas y valor esperado}]
+hilbert Qubit: dim 2
+
+let psi0 = ket(Qubit, 1, 0)
+let enc  = rot_y(Qubit, 0.3)      # codificacion del dato clasico x
+let psi1 = apply(enc, psi0)
+let rot  = rot_y(Qubit, 0.6)      # parametro entrenable theta
+let psi2 = apply(rot, psi1)
+let z    = expect(Z_Qubit, psi2) # <psi|Z|psi>
+\end{lstlisting}
+
+El valor esperado $\bra{\psi}\hat O\ket{\psi}$ de \texttt{expect} se obtiene componiendo dos primitivas ya existentes --- \texttt{Gate.Apply} (producto matriz-vector) y \texttt{QuantumState.Braket} (producto interno) --- sin matemática nueva. Las rotaciones $R_x(\theta)$, $R_y(\theta)$ y $R_z(\theta)$ tienen como generador a $X$, $Y$ o $Z$ respectivamente, cuyos autovalores son $\pm 1$; por esa razón la regla de desplazamiento de parámetro (\emph{parameter-shift rule}, \cite{mitarai2018})
+\[
+\frac{\partial \langle \hat O \rangle}{\partial \theta} \;=\; \frac{\langle \hat O \rangle\!\left(\theta+\tfrac{\pi}{2}\right) - \langle \hat O \rangle\!\left(\theta-\tfrac{\pi}{2}\right)}{2}
+\]
+es \emph{exacta} para cualquier observable $\hat O$, y no aproximada por diferencias finitas: el gradiente de un circuito variacional se obtiene evaluando el mismo circuito dos veces más, con $\theta$ desplazado en $\pm\pi/2$, sin necesidad de un motor de diferenciación automática. El Capítulo~\ref{ch:resultados} (\S\ref{sec:verificacion-qml}) verifica esta identidad numéricamente y entrena con ella un clasificador binario de un qubit hasta convergencia.
+
 \section{Primitivas de Persistencia}
 
 \begin{lstlisting}[caption={Persistencia nativa de primera clase}]
@@ -1185,6 +1207,7 @@ El prototipo de \linlang{} (Go~1.22) implementa satisfactoriamente, a la fecha d
 \begin{itemize}
   \item \textbf{Núcleo algebraico}: \texttt{space} (con dimensiones tipadas \texttt{Real}/\texttt{String} e inferencia de tipo cuando se omite el espacio), \texttt{let}, \texttt{transform} declarativo, \texttt{func} (funciones unarias definidas por el usuario), \texttt{for}/\texttt{filter}/\texttt{map} sobre colecciones, indexado \texttt{coleccion[i]}, \texttt{try}/\texttt{catch}, \texttt{include} (módulos), \texttt{when} con 6 operadores relacionales, \texttt{print}, operaciones nativas (\texttt{add}, \texttt{scale}, \texttt{dot}, \texttt{norm}, \texttt{project}), y un REPL interactivo (\texttt{linlang -i}).
   \item \textbf{Extensión cuántica \linlangQ{}}: \texttt{hilbert}, \texttt{gate}, \texttt{ket}, \texttt{apply}, \texttt{tensor}, \texttt{measure}, \texttt{shots} (muestreo estocástico), \texttt{density}, \texttt{partial\_trace}, \texttt{trace\_alice}, \texttt{braket}, \texttt{purity}, \texttt{kron}, \texttt{teleport}, y la directiva \texttt{technology} para seleccionar el \texttt{QuantumBackend} activo.
+  \item \textbf{Quantum Machine Learning} (\S\ref{sec:qml-diseno}): puertas de rotación parametrizadas \texttt{rot\_x}/\texttt{rot\_y}/\texttt{rot\_z}, valor esperado \texttt{expect}, y la regla de desplazamiento de parámetro exacta que de ellas se deriva --- un circuito variacional de 1 qubit entrenado end-to-end hasta convergencia (\S\ref{sec:verificacion-qml}).
   \item \textbf{Backends cuánticos reales}: \texttt{SimulatorBackend} (ideal), \texttt{NoisyBackend} (decoherencia T1/T2 + error de lectura), \texttt{SuperconductorBackend} (cliente HTTP real contra Qiskit Runtime/IBM), \texttt{TrappedIonBackend} (cliente HTTP real contra IonQ Cloud), \texttt{CUDASimBackend} y \texttt{MultiGPUBackend} (bindings cgo a cuStateVec/NCCL, tras build tag — sin hardware para verificar).
   \item \textbf{Compilación de circuitos}: \texttt{QIRCircuit} (DAG intermedio), \texttt{OptimizeCircuit} (fusión y cancelación algebraica de puertas), \texttt{RouteCircuit} (inserción topológica de SWAP).
   \item \textbf{Distribución cuántica}: \texttt{QuantumChannel}/\texttt{LocalChannel}, \texttt{BellPool} (pre-provisión), \texttt{HilbertRegistry} (propiedad por nodo), \texttt{ScheduleCircuit}/\texttt{ClusterGraph} (particionado con teleportación automática), un servicio gRPC \texttt{quantum-node} (\S\ref{sec:hilbert-distribuido}) y un operator de Kubernetes real con CRD \texttt{HilbertSpace}.
@@ -1240,7 +1263,17 @@ Unitariedad de \texttt{kron} & True & $U^\dagger U = I$ (tol $10^{-9}$) ✓ \\
 \end{tabularx}
 \end{table}
 
+\subsection{Quantum Machine Learning}
+\label{sec:verificacion-qml}
+
+La regla de desplazamiento de parámetro (\S\ref{sec:qml-diseno}) se verificó analíticamente antes de usarse para entrenar nada: para $R_y(\theta)\ket{0}$, $\langle Z\rangle(\theta) = \cos\theta$ exactamente, y la regla de desplazamiento reproduce $-\sin\theta$ --- la derivada analítica --- hasta error de punto flotante ($<10^{-9}$), sin aproximación de diferencias finitas de por medio.
+
+Con esa garantía, se entrenó un clasificador binario de un qubit (\texttt{rot\_y(x)} de codificación seguido de \texttt{rot\_y(}$\theta$\texttt{)} entrenable, prediciendo sobre \texttt{expect(Z, .)}) contra el conjunto $\{(x=-1,\,y=0),\,(x=+1,\,y=1)\}$, partiendo de $\theta=0$ --- un punto de partida deliberadamente poco informativo. El descenso de gradiente sobre el gradiente exacto de parameter-shift redujo la pérdida cuadrática media a menos de un quinto de su valor inicial en 60 épocas y clasificó ambos puntos correctamente; $\theta$ convergió a $\approx\pi/2$, el óptimo que predice la forma cerrada $\langle Z\rangle(\theta, x) = \cos(\theta+x)$ para este circuito (válida porque $R_y(a)R_y(b)=R_y(a+b)$).
+
+El bucle de entrenamiento en sí --- la iteración sobre épocas y la actualización de $\theta$ --- se orquesta desde Go, no desde un programa \texttt{.lin}: el \texttt{for} de \linlang{} solo itera colecciones declaradas (resultados de \texttt{query}), sin una construcción de rango numérico, así que un bucle multi-época no es expresable todavía como un único programa \texttt{.lin}. Cada paso del circuito cuántico --- la codificación, la rotación entrenable y la lectura del valor esperado --- sí se ejecuta como código \linlang{} real invocado desde Go, exactamente la misma división de responsabilidades que \texttt{cmd/todo-server} ya usa entre sus manejadores HTTP en Go y la lógica de negocio en \texttt{todo.lin} (\S\ref{sec:caso-todo}).
+
 \section{Caso de Uso: Aplicación TODO con Persistencia Real}
+\label{sec:caso-todo}
 
 El servidor TODO con Redis demostró que la arquitectura LinLang-driven funciona correctamente de extremo a extremo. Los logs del runtime durante operaciones HTTP ilustran la transparencia del paradigma:
 
@@ -1302,6 +1335,17 @@ Tesis y Documentación & 8 & 8 & — \\
   \item \textbf{Empaquetado de extensión de editor para el LSP}: el servidor habla el protocolo completo y fue verificado con un cliente real; publicar una extensión de VS Code/Neovim que lo invoque es un artefacto de distribución separado, no fue parte de los 49 issues.
 \end{itemize}
 
+\section{Extensión Posterior al Backlog: Quantum Machine Learning}
+\label{sec:futuro-qml}
+
+Las primitivas de \S\ref{sec:qml-diseno} se añadieron después del cierre de los 49 issues de la Tabla~\ref{tab:roadmap-estado} y no están contadas en ella; se documentan aquí como una extensión posterior, no como parte retroactiva del backlog original. Lo implementado y verificado (\S\ref{sec:verificacion-qml}) es un circuito variacional de 1 qubit con regla de desplazamiento de parámetro exacta. Quedó deliberadamente fuera, y por qué:
+
+\begin{itemize}
+  \item \textbf{Circuitos multi-qubit y \emph{data re-uploading}}: las rotaciones parametrizadas y \texttt{expect} generalizan sin cambios a más qubits y a observables compuestos vía \texttt{kron}; lo que falta no es la primitiva cuántica sino un ejemplo end-to-end que la ejercite a esa escala.
+  \item \textbf{Un bucle de entrenamiento expresable en \texttt{.lin} puro}: como se señaló en \S\ref{sec:verificacion-qml}, \texttt{for} solo itera colecciones, no rangos numéricos, así que el descenso de gradiente multi-época se orquesta desde Go. Añadir una construcción de rango/repetición al núcleo del lenguaje resolvería esto, pero es un cambio de control de flujo clásico, no cuántico, y se dejó fuera de esta extensión para no mezclar ambos alcances.
+  \item \textbf{Optimizadores más allá del descenso de gradiente plano}: Adam, momentum, o la selección automática de la tasa de aprendizaje no se implementaron; el objetivo de esta extensión era demostrar que el gradiente exacto vía parameter-shift es computable y suficiente para converger, no construir una biblioteca de optimización.
+\end{itemize}
+
 % ============================================================
 \chapter{Conclusiones}
 \label{ch:conclusiones}
@@ -1312,6 +1356,8 @@ LinLang valida la hipótesis de que un paradigma algebraico puede expresar relac
 Las contribuciones principales son tres. Primera, la \emph{transparencia algebraica}: los programas LinLang son especificaciones matemáticas ejecutables, donde los tipos son espacios, los constructores son vectores y las funciones son transformaciones lineales. Segunda, la \emph{transparencia de distribución}: el mismo archivo \texttt{.lin} se ejecuta sin modificación sobre SQLite, Redis, Docker o (en la hoja de ruta) backends cuánticos reales. Tercera, la \emph{unificación clásico-cuántica}: la extensión \linlangQ{} no introduce una semántica nueva, sino que instancia el formalismo existente sobre $\mathbb{C}^n$ en lugar de $\mathbb{R}^n$.
 
 La implementación del protocolo de teleportación cuántica en \linlangQ{} tiene una doble relevancia: como demostración de la expresividad del lenguaje y como fundamento del mecanismo de distribución de qubits proyectado para la siguiente fase del proyecto.
+
+Las primitivas de Quantum Machine Learning (\S\ref{sec:qml-diseno}) son una instancia concreta, posterior al backlog original, de esa misma tercera contribución: entrenar un circuito variacional no requirió ningún concepto nuevo más allá de \texttt{Gate}, \texttt{apply} y \texttt{Braket} ya presentes en el núcleo cuántico, y el gradiente exacto surge de una propiedad algebraica de las rotaciones de Pauli --- no de un motor de diferenciación automática separado. Que el mismo formalismo de espacios vectoriales alcance, sin extensión conceptual, desde la teleportación hasta el entrenamiento de un clasificador cuántico es evidencia adicional de la generalidad que el Capítulo~\ref{ch:motivacion} planteaba como hipótesis.
 
 % ============================================================
 % Bibliografía
@@ -1346,6 +1392,11 @@ Cambridge University Press, 2000.
 J.~Preskill,
 \emph{Quantum Computing in the NISQ era and beyond}.
 Quantum, 2:79, 2018.
+
+\bibitem{mitarai2018}
+K.~Mitarai, M.~Negoro, M.~Kitagawa, K.~Fujii,
+\emph{Quantum circuit learning}.
+Physical Review A, 98(3):032309, 2018.
 
 \bibitem{bardeen2024}
 P.~Gokhale et al.,
