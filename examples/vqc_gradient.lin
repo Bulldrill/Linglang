@@ -1,0 +1,32 @@
+# Quantum Machine Learning: circuito variacional de 1 qubit.
+#
+# Codifica un dato clásico x = 0.3 con rot_y(x), aplica una rotación
+# entrenable rot_y(theta) con theta = 0.6, y lee la predicción de
+# expect(Z, .). Como RY(a)·RY(b) = RY(a+b), el valor exacto es
+# <Z> = cos(theta + x) = cos(0.9) ≈ 0.6216.
+
+hilbert Qubit: dim 2
+
+let psi0 = ket(Qubit, 1, 0)
+let enc  = rot_y(Qubit, 0.3)   # codificación del dato x
+let psi1 = apply(enc, psi0)
+let rot  = rot_y(Qubit, 0.6)   # parámetro entrenable theta
+let psi2 = apply(rot, psi1)
+let z    = expect(Z_Qubit, psi2)
+
+# ── Gradiente por parameter-shift ───────────────────────────────────────────────
+# d<Z>/dtheta = [ <Z>(theta+pi/2) - <Z>(theta-pi/2) ] / 2 — exacto para
+# cualquier rotación de Pauli (X, Y o Z), porque su generador tiene
+# autovalores ±1. Los ángulos desplazados se escriben aquí como literales
+# porque LinLang hoy no tiene aritmética sobre escalares sueltos (`let
+# theta_plus = theta + pi/2` no es sintaxis válida) — solo argumentos de
+# función; el loop de entrenamiento completo (que sí necesita esa
+# aritmética en cada paso) se orquesta desde Go en parser/vqc_test.go,
+# exactamente como cmd/todo-server orquesta su runtime por request.
+let rot_plus  = rot_y(Qubit, 2.1707963267948966)   # theta + pi/2 = 0.6 + 1.5708
+let psi_plus  = apply(rot_plus, psi1)
+let z_plus    = expect(Z_Qubit, psi_plus)
+
+let rot_minus = rot_y(Qubit, -0.9707963267948966)  # theta - pi/2 = 0.6 - 1.5708
+let psi_minus = apply(rot_minus, psi1)
+let z_minus   = expect(Z_Qubit, psi_minus)

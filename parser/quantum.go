@@ -20,6 +20,8 @@ package parser
 //   braket(|φ⟩, |ψ⟩)            → complex inner product ⟨φ|ψ⟩ (real part in Scalars)
 //   purity(ρ)                    → Tr(ρ²) stored in Scalars
 //   teleport(|ψ⟩)                → |ψ⟩ migrada a Bob vía core.Teleport (sin clonar el qubit)
+//   rot_x/rot_y/rot_z(Space, θ)   → Gate parametrizado (circuitos variacionales)
+//   expect(Observable, |ψ⟩)      → ⟨ψ|O|ψ⟩ (valor esperado, real en Scalars)
 //
 // Built-in gates (auto-loaded per Hilbert space):
 //   H, X, Y, Z   → single-qubit (dim=2)
@@ -481,9 +483,74 @@ func (rt *Runtime) parseQuantumFuncCall(varName, fnName string, args []string) b
 		fmt.Printf("[✔️] %s = trace_alice(%s, %d)  %v\n",
 			varName, strings.TrimSpace(args[0]), keepDim, reduced)
 		return true
+
+	// ── rot_x/rot_y/rot_z(Space, θ) → Gate (parametrized rotation) ──────────
+	// θ may be a literal or a named scalar — the same resolution order
+	// scale()'s factor argument uses (parser.go). This is how a variational
+	// circuit's trainable parameter flows in: rt.Scalars["theta"] is updated
+	// between training steps by ordinary .lin arithmetic, no separate
+	// "parameter" concept needed.
+	case "rot_x", "rot_y", "rot_z":
+		if len(args) < 2 {
+			fmt.Printf("[❌] %s: uso: %s(EspacioHilbert, theta)\n", fnName, fnName)
+			return true
+		}
+		h := rt.HilbertSpaces[strings.TrimSpace(args[0])]
+		if h == nil {
+			fmt.Printf("[❌] %s: espacio de Hilbert '%s' no encontrado\n", fnName, strings.TrimSpace(args[0]))
+			return true
+		}
+		theta := rt.resolveScalar(args[1])
+		var g *core.Gate
+		switch fnName {
+		case "rot_x":
+			g = core.RotX(h, theta)
+		case "rot_y":
+			g = core.RotY(h, theta)
+		case "rot_z":
+			g = core.RotZ(h, theta)
+		}
+		rt.Gates[varName] = g
+		fmt.Printf("[✔️] %s = %s(%s, %.4f)  unitary=%v\n",
+			varName, fnName, strings.TrimSpace(args[0]), theta, g.IsUnitary())
+		return true
+
+	// ── expect(Observable, |ψ⟩) → ⟨ψ|O|ψ⟩ ────────────────────────────────────
+	// The quantity a VQC's training loop differentiates via parameter-shift
+	// (see core/gates.go's Expectation and parser/vqc_test.go): a real-valued
+	// scalar, exact under the statevector simulator — no shot noise unless
+	// the program samples via shots() instead.
+	case "expect":
+		if len(args) < 2 {
+			fmt.Printf("[❌] expect: uso: expect(Observable, estado)\n")
+			return true
+		}
+		o := rt.Gates[strings.TrimSpace(args[0])]
+		psi := rt.QuantumStates[strings.TrimSpace(args[1])]
+		if o == nil || psi == nil {
+			fmt.Printf("[❌] expect: gate u estado no encontrado\n")
+			return true
+		}
+		val := o.Expectation(psi)
+		rt.Scalars[varName] = val
+		fmt.Printf("[✔️] %s = expect(%s, %s) = %.6f\n",
+			varName, strings.TrimSpace(args[0]), strings.TrimSpace(args[1]), val)
+		return true
 	}
 
 	return false // not a quantum built-in
+}
+
+// resolveScalar resolves a function-call argument to a float64: a named
+// scalar (rt.Scalars) takes priority, falling back to parsing it as a
+// numeric literal — the same order scale()'s factor argument uses.
+func (rt *Runtime) resolveScalar(s string) float64 {
+	s = strings.TrimSpace(s)
+	if v, ok := rt.Scalars[s]; ok {
+		return v
+	}
+	f, _ := strconv.ParseFloat(s, 64)
+	return f
 }
 
 // ── resolveConditionLHS ───────────────────────────────────────────────────────

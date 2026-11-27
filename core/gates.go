@@ -151,6 +151,61 @@ func BuiltinI(h *HilbertSpace) *Gate {
 	return NewGate("I", h, h, matrix)
 }
 
+// ── Parametrized rotation gates (variational circuits) ───────────────────────
+//
+// Unlike the fixed builtins above, these depend on a classical angle θ —
+// the trainable parameter of a variational quantum circuit (VQC). X, Y
+// and Z all have eigenvalues ±1, so for any of them the parameter-shift
+// rule
+//
+//	∂⟨O⟩/∂θ = [⟨O⟩(θ+π/2) − ⟨O⟩(θ−π/2)] / 2
+//
+// gives the *exact* gradient of any observable's expectation value with
+// respect to θ, computed from two ordinary circuit evaluations — no
+// autodiff engine needed. See (*Gate).Expectation below.
+
+// RotX returns the single-qubit X-rotation RX(θ) = exp(−iθX/2):
+//
+//	RX(θ) = [[cos(θ/2), -i·sin(θ/2)], [-i·sin(θ/2), cos(θ/2)]]
+func RotX(h *HilbertSpace, theta float64) *Gate {
+	c := complex(math.Cos(theta/2), 0)
+	s := complex(0, -math.Sin(theta/2))
+	return NewGate("RX", h, h, [][]complex128{
+		{c, s},
+		{s, c},
+	})
+}
+
+// RotY returns the single-qubit Y-rotation RY(θ) = exp(−iθY/2):
+//
+//	RY(θ) = [[cos(θ/2), -sin(θ/2)], [sin(θ/2), cos(θ/2)]]
+func RotY(h *HilbertSpace, theta float64) *Gate {
+	c := complex(math.Cos(theta/2), 0)
+	s := complex(math.Sin(theta/2), 0)
+	return NewGate("RY", h, h, [][]complex128{
+		{c, -s},
+		{s, c},
+	})
+}
+
+// RotZ returns the single-qubit Z-rotation RZ(θ) = exp(−iθZ/2):
+//
+//	RZ(θ) = [[e^{-iθ/2}, 0], [0, e^{iθ/2}]]
+func RotZ(h *HilbertSpace, theta float64) *Gate {
+	return NewGate("RZ", h, h, [][]complex128{
+		{cmplx.Exp(complex(0, -theta/2)), 0},
+		{0, cmplx.Exp(complex(0, theta/2))},
+	})
+}
+
+// Expectation returns ⟨ψ|O|ψ⟩ for this gate as observable O and state ψ —
+// built directly from Apply (matrix-vector product) and QuantumState.Braket
+// (inner product), the same two primitives every other quantum feature in
+// this package already uses.
+func (g *Gate) Expectation(psi *QuantumState) float64 {
+	return real(psi.Braket(g.Apply(psi)))
+}
+
 // KronGate returns the Kronecker (tensor) product G1 ⊗ G2 acting on the
 // given product HilbertSpace.  The matrix satisfies:
 //
